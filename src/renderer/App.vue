@@ -941,32 +941,46 @@ export default {
                 var p = filePaths[0];
                 me.$router.push("/refresh");
                 fs.readFile(p, function (err, data) {
-                  if (err) throw err;
-                  importOPML(data)
-                    .then((json) => {
-                      if (json.title) {
-                        json.text = json.title;
-                      }
+                  try {
+                    if (err) throw err;
+                    importOPML(data)
+                      .then((json) => {
+                        if (json.title) {
+                          json.text = json.title;
+                        }
 
-                      var list = transferDataToList(json);
+                        var list = transferDataToList(json);
 
-                      var mindData = {
-                        theme: "blue",
-                        mindData: [list],
-                        induceData: [],
-                        wireFrameData: [],
-                        relateLinkData: [],
-                        calloutData: [],
-                        marks: [],
-                      };
-                      me.$store.dispatch("setFilePath", { path: "" });
-                      me.$store.dispatch("setMindData", mindData).then(() => {
+                        var mindData = {
+                          theme: "blue",
+                          mindData: [list],
+                          induceData: [],
+                          wireFrameData: [],
+                          relateLinkData: [],
+                          calloutData: [],
+                          marks: [],
+                        };
+                        me.$store.dispatch("setFilePath", { path: "" });
+                        me.$store.dispatch("setMindData", mindData).then(() => {
+                          setTimeout(() => {
+                            me.$router.push("/list");
+                          }, 100);
+                        });
+                      })
+                      .catch((e) => {
+                        console.error("Import OPML failed:", e);
+                        me.message(i18n.t("node.saveFail") || "Import failed");
                         setTimeout(() => {
                           me.$router.push("/list");
-                        }, 0);
+                        }, 500);
                       });
-                    })
-                    .catch((e) => {});
+                  } catch (e) {
+                    console.error("Import OPML failed:", e);
+                    me.message(i18n.t("node.saveFail") || "Import failed");
+                    setTimeout(() => {
+                      me.$router.push("/list");
+                    }, 500);
+                  }
                 });
               }
             });
@@ -983,23 +997,36 @@ export default {
                 var p = filePaths[0];
                 me.$router.push("/refresh");
                 fs.readFile(p, function (err, data) {
-                  if (err) throw err;
-                  var mdata = importKityMind(JSON.parse(data.toString()));
+                  try {
+                    if (err) throw err;
+                    var mdata = importKityMind(JSON.parse(data.toString()));
+                    if (!mdata || !mdata.data) {
+                      throw new Error("Invalid KityMind data");
+                    }
 
-                  var mindData = {
-                    theme: "blue",
-                    mindData: JSON.parse(JSON.stringify(mdata.data)),
-                    induceData: [],
-                    wireFrameData: [],
-                    relateLinkData: [],
-                    calloutData: [],
-                    scrollLeft: 3800,
-                    scrollTop: 3800,
-                    marks: mdata.marks,
-                  };
-                  me.$store.dispatch("setMindData", mindData).then(() => {
-                    me.$router.push("/list");
-                  });
+                    var mindData = {
+                      theme: "blue",
+                      mindData: JSON.parse(JSON.stringify(mdata.data)),
+                      induceData: [],
+                      wireFrameData: [],
+                      relateLinkData: [],
+                      calloutData: [],
+                      scrollLeft: 3800,
+                      scrollTop: 3800,
+                      marks: mdata.marks || [],
+                    };
+                    me.$store.dispatch("setMindData", mindData).then(() => {
+                      setTimeout(() => {
+                        me.$router.push("/list");
+                      }, 100);
+                    });
+                  } catch (e) {
+                    console.error("Import KityMind failed:", e);
+                    me.message(i18n.t("node.saveFail") || "Import failed");
+                    setTimeout(() => {
+                      me.$router.push("/list");
+                    }, 500);
+                  }
                 });
               }
             });
@@ -1016,76 +1043,105 @@ export default {
                 var p = filePaths[0];
                 me.$router.push("/refresh");
                 fs.readFile(p, function (err, data) {
-                  if (err) throw err;
-                  var zip = JSZip.loadAsync(data);
-                  zip.then(function (e) {
-                    var files = e.files;
-                    var images = {
-                      name: "img",
-                      image: {},
-                    };
-                    var parr = [],
-                      types = [],
-                      keys = [];
-                    for (var k in files) {
-                      if (k.startsWith("resources") && !files[k].dir) {
-                        var type = "data:image/png;base64,";
-                        if (k.endsWith("jpg")) {
-                          type = "data:image/jpeg;base64,";
-                        }
-                        if (k.endsWith("gif")) {
-                          type = "data:image/gif;base64,";
-                        }
-                        if (k.endsWith("svg")) {
-                          type = "data:image/svg+xml;base64,";
-                        }
-
-                        types.push(type);
-                        keys.push(k);
-                        parr.push(files[k].async("base64"));
-                      }
+                  try {
+                    if (err) throw err;
+                    
+                    function handleImportError(e) {
+                      console.error("Import Xmind Zen failed:", e);
+                      me.message(i18n.t("node.saveFail") || "Import failed");
+                      setTimeout(() => {
+                        me.$router.push("/list");
+                      }, 500);
                     }
-                    if (parr.length) {
-                      Promise.all(parr).then((res) => {
-                        res.forEach((data, i) => {
-                          images.image[keys[i]] = types[i] + data;
-                        });
-                        me.$store.dispatch("setImage", images).then(() => {
-                          for (var k in files) {
-                            if (k == "content.json") {
-                              files[k].async("text").then((res) => {
-                                var mindData = JSON.parse(res);
-                                me.$store.dispatch("setFilePath", { path: "" });
-                                me.$store
-                                  .dispatch(
-                                    "setMindData",
-                                    importXmind(mindData[0])
-                                  )
-                                  .then(() => {
-                                    var p = "/";
-                                    me.$router.push("/list");
-                                  });
-                              });
-                            }
-                          }
-                        });
-                      });
-                    } else {
+                    
+                    function processContentJson(files, images, hasImages) {
                       for (var k in files) {
                         if (k == "content.json") {
-                          files[k].async("text").then((res) => {
-                            var mindData = JSON.parse(res);
-                            me.$store.dispatch("setFilePath", { path: "" });
-                            me.$store
-                              .dispatch("setMindData", importXmind(mindData[0]))
-                              .then(() => {
-                                me.$router.push("/list");
-                              });
-                          });
+                          files[k].async("text")
+                            .then((res) => {
+                              try {
+                                var mindData = JSON.parse(res);
+                                if (!mindData || !mindData[0]) {
+                                  throw new Error("Invalid Xmind content");
+                                }
+                                me.$store.dispatch("setFilePath", { path: "" });
+                                var result = importXmind(mindData[0]);
+                                if (!result) {
+                                  throw new Error("ImportXmind returned null");
+                                }
+                                me.$store
+                                  .dispatch("setMindData", result)
+                                  .then(() => {
+                                    setTimeout(() => {
+                                      me.$router.push("/list");
+                                    }, 100);
+                                  });
+                              } catch (e) {
+                                handleImportError(e);
+                              }
+                            })
+                            .catch(handleImportError);
+                          break;
                         }
                       }
                     }
-                  });
+                    
+                    var zip = JSZip.loadAsync(data);
+                    zip
+                      .then(function (e) {
+                        try {
+                          var files = e.files;
+                          var images = {
+                            name: "img",
+                            image: {},
+                          };
+                          var parr = [],
+                            types = [],
+                            keys = [];
+                          for (var k in files) {
+                            if (k.startsWith("resources") && !files[k].dir) {
+                              var type = "data:image/png;base64,";
+                              if (k.endsWith("jpg")) {
+                                type = "data:image/jpeg;base64,";
+                              }
+                              if (k.endsWith("gif")) {
+                                type = "data:image/gif;base64,";
+                              }
+                              if (k.endsWith("svg")) {
+                                type = "data:image/svg+xml;base64,";
+                              }
+
+                              types.push(type);
+                              keys.push(k);
+                              parr.push(files[k].async("base64"));
+                            }
+                          }
+                          if (parr.length) {
+                            Promise.all(parr)
+                              .then((res) => {
+                                res.forEach((data, i) => {
+                                  images.image[keys[i]] = types[i] + data;
+                                });
+                                me.$store.dispatch("setImage", images).then(() => {
+                                  processContentJson(files, images, true);
+                                });
+                              })
+                              .catch(handleImportError);
+                          } else {
+                            processContentJson(files, images, false);
+                          }
+                        } catch (e) {
+                          handleImportError(e);
+                        }
+                      })
+                      .catch(handleImportError);
+                  } catch (e) {
+                    console.error("Import Xmind Zen failed:", e);
+                    me.message(i18n.t("node.saveFail") || "Import failed");
+                    setTimeout(() => {
+                      me.$router.push("/list");
+                    }, 500);
+                  }
                 });
               }
             });
@@ -1102,12 +1158,25 @@ export default {
                 var p = filePaths[0];
                 me.$router.push("/refresh");
                 fs.readFile(p, function (err, data) {
-                  if (err) throw err;
-                  var data = importMarkdown(data.toString("utf-8"));
-                  me.$store.dispatch("setFilePath", { path: "" });
-                  me.$store.dispatch("setMindData", data).then(() => {
-                    me.$router.push("/list");
-                  });
+                  try {
+                    if (err) throw err;
+                    var mindData = importMarkdown(data.toString("utf-8"));
+                    if (!mindData || !mindData.mindData) {
+                      throw new Error("Invalid Markdown data");
+                    }
+                    me.$store.dispatch("setFilePath", { path: "" });
+                    me.$store.dispatch("setMindData", mindData).then(() => {
+                      setTimeout(() => {
+                        me.$router.push("/list");
+                      }, 100);
+                    });
+                  } catch (e) {
+                    console.error("Import MarkDown failed:", e);
+                    me.message(i18n.t("node.saveFail") || "Import failed");
+                    setTimeout(() => {
+                      me.$router.push("/list");
+                    }, 500);
+                  }
                 });
               }
             });

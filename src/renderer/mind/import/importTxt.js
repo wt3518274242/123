@@ -35,16 +35,109 @@ function isEmpty(line) {
    return !/\S/.test(line);
 }
 
-function getLevel(line) {
+function countLeadingChars(line, char) {
+    var count = 0;
+    while (count < line.length && line.charAt(count) === char) {
+        count++;
+    }
+    return count;
+}
+
+function analyzeIndentation(lines) {
+    var tabCount = 0;
     var spaceCount = 0;
-    while (spaceCount < line.length && (line.charAt(spaceCount) === ' ' || line.charAt(spaceCount) === TAB_CHAR)) {
-        if (line.charAt(spaceCount) === TAB_CHAR) {
+    var spaceIndentSizes = [];
+    
+    lines.forEach(function(line) {
+        if (isEmpty(line)) return;
+        
+        var tabs = countLeadingChars(line, TAB_CHAR);
+        if (tabs > 0) {
+            tabCount++;
+        }
+        
+        var spaces = 0;
+        var i = 0;
+        while (i < line.length && (line.charAt(i) === ' ' || line.charAt(i) === TAB_CHAR)) {
+            if (line.charAt(i) === ' ') {
+                spaces++;
+            }
+            i++;
+        }
+        if (spaces > 0) {
             spaceCount++;
-        } else {
-            spaceCount++;
+            spaceIndentSizes.push(spaces);
+        }
+    });
+    
+    if (tabCount > 0 && spaceCount === 0) {
+        return { type: 'tab', indentSize: 1 };
+    }
+    
+    if (spaceCount > 0 && tabCount === 0) {
+        var indentSize = detectSpaceIndentSize(spaceIndentSizes);
+        return { type: 'space', indentSize: indentSize };
+    }
+    
+    return { type: 'mixed', indentSize: 4 };
+}
+
+function detectSpaceIndentSize(sizes) {
+    if (sizes.length === 0) return 4;
+    
+    var freq = {};
+    sizes.forEach(function(s) {
+        if (s > 0) {
+            freq[s] = (freq[s] || 0) + 1;
+        }
+    });
+    
+    var maxFreq = 0;
+    var bestSize = 4;
+    for (var size in freq) {
+        if (freq[size] > maxFreq) {
+            maxFreq = freq[size];
+            bestSize = parseInt(size);
         }
     }
-    return spaceCount;
+    
+    if (bestSize <= 0) bestSize = 4;
+    if (bestSize > 8) bestSize = 4;
+    
+    return bestSize;
+}
+
+function getLevel(line, indentInfo) {
+    var rawTabs = countLeadingChars(line, TAB_CHAR);
+    
+    var rawSpaces = 0;
+    var i = 0;
+    while (i < line.length && (line.charAt(i) === ' ' || line.charAt(i) === TAB_CHAR)) {
+        if (line.charAt(i) === ' ') {
+            rawSpaces++;
+        }
+        i++;
+    }
+    
+    if (indentInfo.type === 'tab') {
+        return rawTabs;
+    } else if (indentInfo.type === 'space') {
+        return Math.floor(rawSpaces / indentInfo.indentSize);
+    } else {
+        var totalEquivalent = 0;
+        var j = 0;
+        while (j < line.length) {
+            if (line.charAt(j) === TAB_CHAR) {
+                totalEquivalent += indentInfo.indentSize;
+            } else if (line.charAt(j) === ' ') {
+                totalEquivalent += 1;
+            } else {
+                break;
+            }
+            j++;
+        }
+        return Math.floor(totalEquivalent / indentInfo.indentSize);
+    }
 }
 
 function getNode(line) {
@@ -100,57 +193,60 @@ function decode(local, root) {
         parentMap = {},
         lines = local.split(LINE_ENDING_SPLITER),
         line, level, node, prevLevel = -1;
+    
+    var indentInfo = analyzeIndentation(lines);
+    console.log('Detected indentation:', indentInfo);
 
-        function addChild(parent, child) {
-            var children = parent.children || (parent.children = []);
-            children.push(child);
-        }
+    function addChild(parent, child) {
+        var children = parent.children || (parent.children = []);
+        children.push(child);
+    }
 
-        if (root) {
-            parentMap[0] = json = getNode('root');
-            json.children = [];
-            offset = 1;
-        } else {
-            offset = 0;
-        }
+    if (root) {
+        parentMap[0] = json = getNode('root');
+        json.children = [];
+        offset = 1;
+    } else {
+        offset = 0;
+    }
 
-        for (var i = 0; i < lines.length; i++) {
-            line = lines[i];
-            if (isEmpty(line)) continue;
+    for (var i = 0; i < lines.length; i++) {
+        line = lines[i];
+        if (isEmpty(line)) continue;
 
-            var rawLevel = getLevel(line);
-            level = rawLevel + offset;
-            
-            node = getNode(line);
-            node.children = [];
+        var rawLevel = getLevel(line, indentInfo);
+        level = rawLevel + offset;
+        
+        node = getNode(line);
+        node.children = [];
 
-            if (level === 0) {
-                if (!root) {
-                    if (json) {
-                        addChild(parentMap[getParentLevel(0, parentMap)], node);
-                    } else {
-                        json = node;
-                        parentMap[0] = node;
-                    }
+        if (level === 0) {
+            if (!root) {
+                if (json) {
+                    addChild(parentMap[getParentLevel(0, parentMap)], node);
                 } else {
-                    addChild(parentMap[0], node);
-                    parentMap[level] = node;
+                    json = node;
+                    parentMap[0] = node;
                 }
             } else {
-                var parentLevel = getParentLevel(level, parentMap);
-                if (parentMap[parentLevel]) {
-                    addChild(parentMap[parentLevel], node);
-                    parentMap[level] = node;
-                } else if (root && parentMap[0]) {
-                    addChild(parentMap[0], node);
-                    parentMap[level] = node;
-                }
+                addChild(parentMap[0], node);
+                parentMap[level] = node;
             }
-            
-            prevLevel = level;
+        } else {
+            var parentLevel = getParentLevel(level, parentMap);
+            if (parentMap[parentLevel]) {
+                addChild(parentMap[parentLevel], node);
+                parentMap[level] = node;
+            } else if (root && parentMap[0]) {
+                addChild(parentMap[0], node);
+                parentMap[level] = node;
+            }
         }
+        
+        prevLevel = level;
+    }
 
-        return json;
+    return json;
 }
 
 export default function importTxt(txt){
