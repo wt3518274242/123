@@ -42,9 +42,9 @@ function getLevel(line) {
 
 function getNode(line) {
     return {
-        data: {
-            text: line.replace(new RegExp('^' + TAB_CHAR + '*'), '')
-        }
+        id: uuid(),
+        text: line.replace(new RegExp('^' + TAB_CHAR + '*'), ''),
+        children: []
     };
 }
 
@@ -80,7 +80,6 @@ function decode(local, root) {
             if (isEmpty(line)) continue;
 
             level = getLevel(line) + offset;
-            console.log(level);
             node = getNode(line);
 
             if (level === 0) {
@@ -100,7 +99,53 @@ function decode(local, root) {
         return json;
 }
 
-export default function importTxt(txt){
-    console.log(decode(txt,true));
+function transferData(data, parentId, list, mainFlag) {
+    var node = {
+        id: data.id,
+        pid: parentId,
+        text: data.text,
+        remark: '',
+        marks: [],
+        isExpand: true,
+        image: '',
+        imageName: ''
+    };
+
+    if (!parentId) {
+        node.layout = {};
+        node.layout.layoutName = "minder";
+        node.layout.direct = "";
+        if (mainFlag) {
+            node.isRoot = true;
+            node.main = true;
+            node.x = canvasWidth / 2;
+            node.y = canvasHeight / 2;
+        }
+    }
+
+    list.push(node);
+
+    data.children && data.children.forEach(c => {
+        transferData(c, data.id, list);
+    });
+}
+
+export default function importTxt(txt) {
+    var data = decode(txt, true);
+    var mindData = {
+        "theme": 'blue',
+        "mindData": [],
+        "induceData": [],
+        "wireFrameData": [],
+        "relateLink": [],
+        "background": '',
+        "relateLinkData": [],
+        "calloutData": [],
+        'marks': [],
+    };
+    var list = [];
+    transferData(data, null, list, true);
+    mindData.mindData.push(list);
+    return mindData;
 }
 
