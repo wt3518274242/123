@@ -683,13 +683,14 @@ export default {
           for (var k in files) {
             if (k.startsWith("images") && !files[k].dir) {
               var type = "data:image/png;base64,";
-              if (k.endsWith("jpg")) {
+              var lowerK = k.toLowerCase();
+              if (lowerK.endsWith(".jpg") || lowerK.endsWith(".jpeg")) {
                 type = "data:image/jpeg;base64,";
               }
-              if (k.endsWith("gif")) {
+              if (lowerK.endsWith(".gif")) {
                 type = "data:image/gif;base64,";
               }
-              if (k.endsWith("svg")) {
+              if (lowerK.endsWith(".svg")) {
                 type = "data:image/svg+xml;base64,";
               }
               types.push(type);
@@ -1101,13 +1102,14 @@ export default {
                           for (var k in files) {
                             if (k.startsWith("resources") && !files[k].dir) {
                               var type = "data:image/png;base64,";
-                              if (k.endsWith("jpg")) {
+                              var lowerK = k.toLowerCase();
+                              if (lowerK.endsWith(".jpg") || lowerK.endsWith(".jpeg")) {
                                 type = "data:image/jpeg;base64,";
                               }
-                              if (k.endsWith("gif")) {
+                              if (lowerK.endsWith(".gif")) {
                                 type = "data:image/gif;base64,";
                               }
-                              if (k.endsWith("svg")) {
+                              if (lowerK.endsWith(".svg")) {
                                 type = "data:image/svg+xml;base64,";
                               }
 
