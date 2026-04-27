@@ -1123,13 +1123,28 @@ export default {
               if (filePaths.length) {
                 var p = filePaths[0];
                 me.$router.push("/refresh");
-                fs.readFile(p, function (err, data) {
-                  if (err) throw err;
-                  var data = importTxt(data.toString("utf-8"));
-                  me.$store.dispatch("setFilePath", { path: "" });
-                  me.$store.dispatch("setMindData", data).then(() => {
-                    me.$router.push("/list");
-                  });
+                fs.readFile(p, function (err, fileContent) {
+                  try {
+                    if (err) {
+                      throw err;
+                    }
+                    var mindData = importTxt(fileContent.toString("utf-8"));
+                    if (!mindData || !mindData.mindData || !mindData.mindData.length) {
+                      throw new Error("Invalid mind data");
+                    }
+                    me.$store.dispatch("setFilePath", { path: "" });
+                    me.$store.dispatch("setMindData", mindData).then(() => {
+                      setTimeout(() => {
+                        me.$router.push("/list");
+                      }, 100);
+                    });
+                  } catch (e) {
+                    console.error("Import txt failed:", e);
+                    me.message(i18n.t("node.importFail") || "Import failed");
+                    setTimeout(() => {
+                      me.$router.push("/list");
+                    }, 500);
+                  }
                 });
               }
             });
