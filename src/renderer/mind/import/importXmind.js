@@ -36,43 +36,43 @@ const importXmind=function(data){
         'marks':[],
     };
       
-   // mind.data=[];
-    //data.forEach(d=>{
-         var mainlist=[];
-         transferData(data.rootTopic,null,mainlist,true);
-         var root=mainlist[0];
-        
+    if(!data || !data.rootTopic){
+        return mind;
+    }
 
-         data.rootTopic.children&&data.rootTopic.children.detached&&data.rootTopic.children.detached.forEach(d=>{
+    var mainlist=[];
+    transferData(data.rootTopic,null,mainlist,true);
+    var root=mainlist[0];
+    
+    if(root && data.rootTopic.children && data.rootTopic.children.detached){
+        data.rootTopic.children.detached.forEach(d=>{
             var list=[]
             transferData(d,root.id,list);
-            // list[0].direct="";
-            // list[0].pid=root.id;
-            // list[0].nodeType='richText';
-            // console.log()
             mainlist=mainlist.concat(list);
         });
+    }
 
-        mind.mindData.push(mainlist);
-   // });
+    mind.mindData.push(mainlist);
 
-   data.relationships&&data.relationships.forEach(rl=>{
-       var obj={
-        startNodeId: rl.end1Id,
-        endNodeId: rl.end2Id,
-        nodeData:{
-            'text':'',
-            'nodeType':'relateLink',
-            'backgroundColor':'#f06'
-        }
-       }
-       if(rl.title){
-           obj.nodeData.text=rl.title;
-       }
-       mind.relateLinkData.push(obj);
-   })
+    if(data.relationships){
+        data.relationships.forEach(rl=>{
+            if(!rl.end1Id || !rl.end2Id) return;
+            var obj={
+                startNodeId: rl.end1Id,
+                endNodeId: rl.end2Id,
+                nodeData:{
+                    'text':'',
+                    'nodeType':'relateLink',
+                    'backgroundColor':'#f06'
+                }
+            }
+            if(rl.title){
+                obj.nodeData.text=rl.title;
+            }
+            mind.relateLinkData.push(obj);
+        });
+    }
 
-   
     return mind;
 };
 
@@ -86,14 +86,13 @@ var task={
     'task-done':'100',
 }
 function transferData(data,parentId,list,mainFlag){
-     if(data.title){
-         var text=data.title.replace(/(\r\n)|(\n)/g,'<br/>');
-     }
-     else{
-         var text='';
-     }
+    if(!data) return;
+    var text='';
+    if(data.title){
+        text=data.title.replace(/(\r\n)|(\n)/g,'<br/>');
+    }
     var node={
-        id:data.id,
+        id:data.id || uuid(),
         pid:parentId,
         text:text,
       //  percent:data.data.progress<=8?data.data.progress*10:'',
@@ -126,10 +125,10 @@ function transferData(data,parentId,list,mainFlag){
     if(data.href){
         node.link=data.href;
     }
-    if(data.notes){
+    if(data.notes && data.notes.plain && data.notes.plain.content){
         node.remark=data.notes.plain.content.replace(/\n/g,"<br>").trim();
     }
-    if(data.image){
+    if(data.image && data.image.src){
         node.isImageNode=true;
        
         node.image='';
@@ -149,6 +148,7 @@ function transferData(data,parentId,list,mainFlag){
 
     if(data.markers){
         data.markers.forEach(item=>{
+            if(!item.markerId) return;
             if(item.markerId.indexOf('priority')>-1){
                node.priority=item.markerId.split('-')[1];
             }
@@ -166,6 +166,7 @@ function transferData(data,parentId,list,mainFlag){
 
     //induce
     data.summaries&&data.summaries.forEach(sum=>{
+          if(!sum.range) return;
           var r=sum.range.substring(1,sum.range.length-1);
          // console.log(r,'induce');
          var s=r.split(',')[0];
@@ -178,30 +179,39 @@ function transferData(data,parentId,list,mainFlag){
                 id:sum.id
             }
           }
-          data.children.attached.forEach((c,i)=>{
-             if(i==s){
-                induceData.induceData.nodeId=c.id
-             }
-             if(i==e){
-                induceData.induceData.endNodeId=c.id
-             }
-          });
+          if(data.children && data.children.attached){
+              data.children.attached.forEach((c,i)=>{
+                 if(i==s){
+                    induceData.induceData.nodeId=c.id
+                 }
+                 if(i==e){
+                    induceData.induceData.endNodeId=c.id
+                 }
+              });
+          }
 
 
           var mData=[];
-          var summary=data.children.summary;
-          var sumData=summary.filter(item=>{
-              return item.id==sum.topicId
-          })[0];
+          if(data.children && data.children.summary && Array.isArray(data.children.summary)){
+              var summary=data.children.summary;
+              var sumData=summary.filter(item=>{
+                  return item && item.id==sum.topicId
+              })[0];
 
-          transferData(sumData,null,mData);
-          mData[0].nodeType='induce';
-          induceData.mindData=mData;
-          mind.induceData.push(induceData);
+              if(sumData){
+                  transferData(sumData,null,mData);
+                  if(mData.length>0){
+                      mData[0].nodeType='induce';
+                      induceData.mindData=mData;
+                      mind.induceData.push(induceData);
+                  }
+              }
+          }
     });
 
     //wireframe
     data.boundaries&&data.boundaries.forEach(bum=>{
+        if(!bum.range) return;
         var r=bum.range.substring(1,bum.range.length-1);
         var s=r.split(',')[0];
         var e=r.split(',')[1];
@@ -223,25 +233,28 @@ function transferData(data,parentId,list,mainFlag){
             }
         }
 
-        data.children.attached.forEach((c,i)=>{
-            if(i==s){
-                wf.nodeId=c.id
-            }
-            if(i==e){
-                wf.endNodeId=c.id
-            }
-        });
+        if(data.children && data.children.attached){
+            data.children.attached.forEach((c,i)=>{
+                if(i==s){
+                    wf.nodeId=c.id
+                }
+                if(i==e){
+                    wf.endNodeId=c.id
+                }
+            });
+        }
         wf.range=r;
         mind.wireFrameData.push(wf);
     });
 
     //collout
     data.children&&data.children.callout&&data.children.callout.forEach(c=>{
+       if(!c.id) return;
        var callout={
            nodeId:data.id,
            color:'#f06',
            rootData:{
-               text:c.title,
+               text:c.title || '',
                id:c.id
            }
        }
