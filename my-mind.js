@@ -1384,7 +1384,7 @@
     return getByProperty("mime", mime);
   }
   function nl2br(str) {
-    return str.replace(/\n/g, "<br/>");
+    return str.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n/g, "<br/>");
   }
   function br2nl(str) {
     return str.replace(/<br\s*\/?>/g, "\n");
@@ -1608,10 +1608,20 @@
         switch (child.nodeName.toLowerCase()) {
           case "richcontent":
             if (child.getAttribute("TYPE") == "NOTE") {
-              var body = child.querySelector("body > *");
+              var body = child.querySelector("body");
               if (body) {
-                var serializer = new XMLSerializer();
-                json.notes = serializer.serializeToString(body).trim();
+                if (body.innerHTML) {
+                  json.notes = body.innerHTML.trim();
+                } else {
+                  var serializer = new XMLSerializer();
+                  var notesContent = "";
+                  for (var j = 0; j < body.childNodes.length; j++) {
+                    notesContent += serializer.serializeToString(body.childNodes[j]);
+                  }
+                  if (notesContent.trim()) {
+                    json.notes = notesContent.trim();
+                  }
+                }
               }
             }
             break;
@@ -1770,7 +1780,8 @@
       return serializeItem("root" in data ? data.root : data);
     }
     from(data) {
-      var lines = data.split("\n").filter(function(line) {
+      var normalized = data.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+      var lines = normalized.split("\n").filter(function(line) {
         return line.match(/\S/);
       });
       var items = parseItems(lines);
@@ -1796,7 +1807,7 @@
       return serializeItem(child, depth + 1);
     });
     var prefix = new Array(depth + 1).join("	");
-    lines.unshift(prefix + item.text.replace(/\n/g, ""));
+    lines.unshift(prefix + item.text.replace(/\r\n|\r|\n/g, ""));
     return lines.join("\n") + (depth ? "" : "\n");
   }
   function parseItems(lines) {
@@ -1914,6 +1925,31 @@ ${text}`);
   };
 
   // .js/ui/backend/webdav.js
+  function normalizePath(base, filename) {
+    let url = base.trim();
+    if (filename) {
+      if (url && !url.endsWith("/")) {
+        url += "/";
+      }
+      url += filename;
+    }
+    return url.replace(/([^:/])\/+/g, "$1/");
+  }
+  function getParentPath(url) {
+    let trimmed = url.trim();
+    if (!trimmed || trimmed.indexOf("/") === -1) {
+      return trimmed;
+    }
+    let lastIndex = trimmed.lastIndexOf("/");
+    if (lastIndex === -1) {
+      return trimmed;
+    }
+    if (lastIndex === 0) {
+      return "/";
+    }
+    let parent = trimmed.substring(0, lastIndex);
+    return parent;
+  }
   var WebDAVUI = class extends BackendUI {
     constructor() {
       super(new WebDAV(), "Generic WebDAV");
@@ -1935,12 +1971,9 @@ ${text}`);
       var map = currentMap;
       var url = this.url.value;
       localStorage.setItem(`${this.prefix}.url`, url);
-      if (url.match(/\.mymind$/)) {
-      } else {
-        if (url.charAt(url.length - 1) != "/") {
-          url += "/";
-        }
-        url += `${map.name}.${repo6.get("native").extension}`;
+      if (!url.match(/\.mymind$/)) {
+        let filename = `${map.name}.${repo6.get("native").extension}`;
+        url = normalizePath(url, filename);
       }
       this.current = url;
       let json = map.toJSON();
@@ -1955,8 +1988,8 @@ ${text}`);
     async load(url = this.url.value) {
       this.current = url;
       setThrobber(true);
-      var lastIndex = url.lastIndexOf("/");
-      this.url.value = url.substring(0, lastIndex);
+      var parentPath = getParentPath(url);
+      this.url.value = parentPath;
       localStorage.setItem(`${this.prefix}.url`, this.url.value);
       try {
         let data = await this.backend.load(url);
@@ -2572,12 +2605,26 @@ ${text}`);
     hide2();
     setCurrentBackend(publisher);
   }
+  function safeDecode(encoded) {
+    try {
+      return decodeURIComponent(encoded);
+    } catch (e) {
+      return encoded;
+    }
+  }
   function restore() {
     let parts = {};
-    location.search.substring(1).split("&").forEach((item) => {
-      let keyvalue = item.split("=").map(decodeURIComponent);
-      parts[keyvalue[0]] = keyvalue[1];
-    });
+    try {
+      location.search.substring(1).split("&").forEach((item) => {
+        if (!item) {
+          return;
+        }
+        let keyvalue = item.split("=").map(safeDecode);
+        parts[keyvalue[0]] = keyvalue[1];
+      });
+    } catch (e) {
+      console.warn("Failed to parse URL query parameters:", e);
+    }
     if ("map" in parts) {
       parts.url = parts.map;
     }

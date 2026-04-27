@@ -37,7 +37,7 @@ export function getByMime(mime: string) {
 }
 
 export function nl2br(str: string) {
-	return str.replace(/\n/g, "<br/>");
+	return str.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n/g, "<br/>");
 }
 
 export function br2nl(str: string) {

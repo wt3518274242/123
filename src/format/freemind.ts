@@ -108,10 +108,20 @@ export default class Native extends Format {
 			switch (child.nodeName.toLowerCase()) {
 				case "richcontent":
 					if (child.getAttribute("TYPE") == "NOTE") {
-						var body = child.querySelector("body > *");
+						var body = child.querySelector("body");
 						if (body) {
-							var serializer = new XMLSerializer();
-							json.notes = serializer.serializeToString(body).trim();
+							if (body.innerHTML) {
+								json.notes = body.innerHTML.trim();
+							} else {
+								var serializer = new XMLSerializer();
+								var notesContent = "";
+								for (var j = 0; j < body.childNodes.length; j++) {
+									notesContent += serializer.serializeToString(body.childNodes[j]);
+								}
+								if (notesContent.trim()) {
+									json.notes = notesContent.trim();
+								}
+							}
 						}
 					}
 				break;

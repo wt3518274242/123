@@ -4,6 +4,33 @@ import * as app from "../../my-mind.js";
 import { repo as formatRepo } from "../../format/format.js";
 
 
+function normalizePath(base: string, filename?: string): string {
+	let url = base.trim();
+	if (filename) {
+		if (url && !url.endsWith("/")) {
+			url += "/";
+		}
+		url += filename;
+	}
+	return url.replace(/([^:/])\/+/g, "$1/");
+}
+
+function getParentPath(url: string): string {
+	let trimmed = url.trim();
+	if (!trimmed || trimmed.indexOf("/") === -1) {
+		return trimmed;
+	}
+	let lastIndex = trimmed.lastIndexOf("/");
+	if (lastIndex === -1) {
+		return trimmed;
+	}
+	if (lastIndex === 0) {
+		return "/";
+	}
+	let parent = trimmed.substring(0, lastIndex);
+	return parent;
+}
+
 interface State {
 	url: string;
 }
@@ -35,10 +62,9 @@ export default class WebDAVUI extends BackendUI<WebDAV> {
 		var url = this.url.value;
 		localStorage.setItem(`${this.prefix}.url`, url);
 
-		if (url.match(/\.mymind$/)) { // complete file name
-		} else { // just a path
-			if (url.charAt(url.length-1) != "/") { url += "/"; }
-			url += `${map.name}.${formatRepo.get("native")!.extension}`;
+		if (!url.match(/\.mymind$/)) {
+			let filename = `${map.name}.${formatRepo.get("native")!.extension}`;
+			url = normalizePath(url, filename);
 		}
 
 		this.current = url;
@@ -57,8 +83,8 @@ export default class WebDAVUI extends BackendUI<WebDAV> {
 		this.current = url;
 		app.setThrobber(true);
 
-		var lastIndex = url.lastIndexOf("/");
-		this.url.value = url.substring(0, lastIndex);
+		var parentPath = getParentPath(url);
+		this.url.value = parentPath;
 		localStorage.setItem(`${this.prefix}.url`, this.url.value);
 
 		try {

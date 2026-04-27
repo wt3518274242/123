@@ -43,12 +43,25 @@ function onDone(_message: string, publisher?: any) {
 	setCurrentBackend(publisher);
 }
 
+function safeDecode(encoded: string): string {
+	try {
+		return decodeURIComponent(encoded);
+	} catch (e) {
+		return encoded;
+	}
+}
+
 export function restore() {
 	let parts: Record<string, string> = {};
-	location.search.substring(1).split("&").forEach(item => {
-		let keyvalue = item.split("=").map(decodeURIComponent);
-		parts[keyvalue[0]] = keyvalue[1];
-	});
+	try {
+		location.search.substring(1).split("&").forEach(item => {
+			if (!item) { return; }
+			let keyvalue = item.split("=").map(safeDecode);
+			parts[keyvalue[0]] = keyvalue[1];
+		});
+	} catch (e) {
+		console.warn("Failed to parse URL query parameters:", e);
+	}
 
 	// backwards compatibility
 	if ("map" in parts) { parts.url = parts.map; }

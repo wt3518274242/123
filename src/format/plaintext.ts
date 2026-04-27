@@ -14,7 +14,8 @@ export default class Plaintext extends Format {
 	}
 
 	from(data: string) {
-		var lines = data.split("\n").filter(function(line) {
+		var normalized = data.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+		var lines = normalized.split("\n").filter(function(line) {
 			return line.match(/\S/);
 		});
 
@@ -46,7 +47,7 @@ function serializeItem(item: JsonifiedItem, depth=0): string {
 	});
 
 	var prefix = new Array(depth+1).join("\t");
-	lines.unshift(prefix + item.text.replace(/\n/g, ""));
+	lines.unshift(prefix + item.text.replace(/\r\n|\r|\n/g, ""));
 
 	return lines.join("\n") + (depth ? "" : "\n");
 }
